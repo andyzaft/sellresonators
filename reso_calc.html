@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Resonator Sell Calculator</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#0a1330; --panel:#101c44; --line:#24356b; --text:#e6ecff; --muted:#93a3d6;
+  --gold:#e3b95c; --win:#6fe3b0; --lose:#8d9bc9;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 Georgia,"Times New Roman",serif;min-height:100vh}
+main{max-width:720px;margin:0 auto;padding:40px 20px 56px}
+h1{font-size:2rem;line-height:1.2;margin:0 0 6px;color:var(--gold);font-weight:600}
+.sub{color:var(--muted);margin:0 0 28px;max-width:56ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:18px}
+.panel h2{font-size:1.15rem;margin:0 0 14px;font-weight:600;color:var(--gold)}
+.fields{display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
+.rate{max-width:260px}
+@media (max-width:560px){.fields{grid-template-columns:1fr}}
+label{display:block;font-size:.95rem;color:var(--muted);margin-bottom:6px}
+input{width:100%;font:inherit;font-size:1.1rem;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.res{display:grid;gap:12px;grid-template-columns:1fr 1fr;margin-top:16px}
+@media (max-width:560px){.res{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--bg)}
+.card.win{border-color:var(--win);box-shadow:0 0 0 1px var(--win) inset}
+.card h3{font-size:.95rem;margin:0 0 4px;font-weight:600}
+.big{font-size:1.5rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.win .big{color:var(--win)} .card:not(.win) .big{color:var(--lose)}
+.small{color:var(--muted);font-size:.85rem;margin-top:3px}
+.badge{display:inline-block;margin-left:6px;font-size:.72rem;color:var(--bg);background:var(--win);border-radius:99px;padding:0 9px;vertical-align:middle;font-weight:700}
+.verdict{margin-top:12px;font-size:.93rem}
+.verdict .m{color:var(--muted)}
+.total{border-left:3px solid var(--gold);border-radius:0 10px 10px 0}
+.total p{margin:0}
+.total p+p{margin-top:6px;color:var(--muted);font-size:.92rem}
+.note{margin-top:22px;color:var(--muted);font-size:.85rem;max-width:60ch}
+</style>
+</head>
+<body>
+<main>
+  <h1>Resonator selling</h1>
+  <p class="sub">Set the divine rate once, then enter your chaos and divine listings for each resonator type. Everything is compared in chaos.</p>
+
+  <section class="panel">
+    <div class="rate">
+      <label for="ratio">Chaos per 1 divine</label>
+      <input id="ratio" type="number" inputmode="decimal" min="0" step="any" value="150">
+    </div>
+  </section>
+
+  <div id="types"></div>
+
+  <section class="panel total" id="total" aria-live="polite"></section>
+
+  <p class="note">Divine value is converted at your rate: chaos each = rate ÷ resonators per divine. Totals assume you sell every resonator at the chosen price. Starting prices are placeholders, so replace them with current market numbers.</p>
+</main>
+
+<script>
+(function(){
+  var TYPES = [
+    {id:'s1', name:'1 socket resonator',  chaos:1, perDiv:120, qty:100},
+    {id:'s2', name:'2 socket resonator',  chaos:3, perDiv:60,  qty:50},
+    {id:'s3', name:'3 socket resonator',  chaos:8, perDiv:25,  qty:20}
+  ];
+  var $ = function(id){return document.getElementById(id)};
+  var fmt = function(n,d){return n.toLocaleString('en-US',{maximumFractionDigits:d===undefined?2:d,minimumFractionDigits:0})};
+
+  // build the sections
+  var html = '';
+  TYPES.forEach(function(t){
+    html += '<section class="panel" aria-live="polite">'+
+      '<h2>'+t.name+'</h2>'+
+      '<div class="fields">'+
+        '<div><label for="'+t.id+'c">Chaos price each</label><input id="'+t.id+'c" type="number" inputmode="decimal" min="0" step="any" value="'+t.chaos+'"></div>'+
+        '<div><label for="'+t.id+'d">Resonators per 1 divine</label><input id="'+t.id+'d" type="number" inputmode="decimal" min="0" step="any" value="'+t.perDiv+'"></div>'+
+        '<div><label for="'+t.id+'q">How many you have</label><input id="'+t.id+'q" type="number" inputmode="numeric" min="0" step="1" value="'+t.qty+'"></div>'+
+      '</div>'+
+      '<div class="res">'+
+        '<div class="card" id="'+t.id+'cc"><h3>Sell for chaos <span id="'+t.id+'cb"></span></h3><div class="big" id="'+t.id+'cv">–</div><div class="small" id="'+t.id+'cs"></div></div>'+
+        '<div class="card" id="'+t.id+'dc"><h3>Sell for divine <span id="'+t.id+'db"></span></h3><div class="big" id="'+t.id+'dv">–</div><div class="small" id="'+t.id+'ds"></div></div>'+
+      '</div>'+
+      '<div class="verdict" id="'+t.id+'v"></div>'+
+    '</section>';
+  });
+  $('types').innerHTML = html;
+
+  function run(){
+    var ratio = parseFloat($('ratio').value);
+    var totBest=0, totChaos=0, totDiv=0, valid=0;
+
+    TYPES.forEach(function(t){
+      var cp = parseFloat($(t.id+'c').value);
+      var pd = parseFloat($(t.id+'d').value);
+      var qty = parseFloat($(t.id+'q').value);
+      var cc=$(t.id+'cc'), dc=$(t.id+'dc'), v=$(t.id+'v');
+      cc.classList.remove('win'); dc.classList.remove('win');
+      $(t.id+'cb').innerHTML=''; $(t.id+'db').innerHTML='';
+
+      if(!(ratio>0 && cp>0 && pd>0 && qty>=0)){
+        $(t.id+'cv').textContent='–'; $(t.id+'dv').textContent='–';
+        $(t.id+'cs').textContent=''; $(t.id+'ds').textContent='';
+        v.textContent='Fill in every field with a number above zero.';
+        return;
+      }
+      valid++;
+      var divEach = ratio/pd;
+      var tc = cp*qty, td = divEach*qty;
+      totChaos += tc; totDiv += td; totBest += Math.max(tc,td);
+
+      $(t.id+'cv').textContent = fmt(tc,1)+' c';
+      $(t.id+'cs').textContent = fmt(cp,3)+' chaos each';
+      $(t.id+'dv').textContent = fmt(td,1)+' c';
+      $(t.id+'ds').textContent = fmt(qty/pd,2)+' divine · '+fmt(divEach,3)+' chaos each';
+
+      if(Math.abs(cp-divEach)<1e-9){ v.textContent='Both options pay the same.'; return; }
+      var chaosWins = tc>td;
+      (chaosWins?cc:dc).classList.add('win');
+      $(t.id+(chaosWins?'cb':'db')).innerHTML='<span class="badge">Best</span>';
+      var diff=Math.abs(tc-td), pct = diff/Math.min(tc,td)*100;
+      v.innerHTML='<strong>'+(chaosWins?'Chaos':'Divine')+' pays more:</strong> +'+fmt(diff,1)+' chaos ('+fmt(pct,1)+'%). '+
+        '<span class="m">Tie point: '+fmt(divEach,3)+'c each, or '+fmt(ratio/cp,1)+' per divine.</span>';
+    });
+
+    var tot=$('total');
+    if(valid<TYPES.length){ tot.innerHTML='<p>Fix the highlighted fields to see the combined total.</p>'; return; }
+    var gain = totBest - Math.max(totChaos,totDiv);
+    tot.innerHTML =
+      '<p><strong>Best mix: '+fmt(totBest,1)+' chaos</strong> ('+fmt(totBest/ratio,2)+' divine) across all three types.</p>'+
+      '<p>Everything for chaos: '+fmt(totChaos,1)+' c. Everything for divine: '+fmt(totDiv,1)+' c.'+
+      (gain>0.05 ? ' Picking the better option per type adds '+fmt(gain,1)+' c over the best single currency.' : '')+'</p>';
+  }
+
+  document.addEventListener('input', function(e){ if(e.target && e.target.tagName==='INPUT') run(); });
+  run();
+})();
+</script>
+</body>
+</html>
