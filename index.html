@@ -40,6 +40,12 @@ input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 .total{border-left:3px solid var(--gold);border-radius:0 10px 10px 0}
 .total p{margin:0}
 .total p+p{margin-top:6px;color:var(--muted);font-size:.92rem}
+.mrow{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:6px 12px;padding:10px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:.93rem}
+.mrow.head{border-top:0;color:var(--muted);font-size:.82rem;padding-top:0}
+.mrow.best{color:var(--win)}
+.mrow .k{color:var(--muted);font-size:.82rem;display:none}
+@media (max-width:560px){.mrow{grid-template-columns:1fr 1fr}.mrow.head{display:none}.mrow .k{display:block}}
+.mv{max-width:300px;margin-bottom:16px}
 .note{margin-top:22px;color:var(--muted);font-size:.85rem;max-width:60ch}
 </style>
 </head>
@@ -57,6 +63,12 @@ input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 
   <div id="types"></div>
 
+  <section class="panel" aria-live="polite">
+    <h2>Buying with azurite</h2>
+    <p style="margin:-6px 0 16px;color:var(--muted);font-size:.9rem">Merchant prices are fixed: 300 azurite for 1 socket, 750 for 2 socket and 3,750 for 3 socket. Results show how much chaos or divine one azurite turns into.</p>
+    <div id="merch"></div>
+  </section>
+
   <section class="panel total" id="total" aria-live="polite"></section>
 
   <p class="note">Divine value is converted at your rate: chaos each = rate ÷ resonators per divine. Totals assume you sell every resonator at the chosen price. Starting prices are placeholders, so replace them with current market numbers.</p>
@@ -70,6 +82,7 @@ input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
     {id:'s3', name:'3 socket resonator',  chaos:8, perDiv:25,  qty:20}
   ];
   var $ = function(id){return document.getElementById(id)};
+  var COST = {s1:300, s2:750, s3:3750}; // fixed merchant prices in azurite
   var fmt = function(n,d){return n.toLocaleString('en-US',{maximumFractionDigits:d===undefined?2:d,minimumFractionDigits:0})};
 
   // build the sections
@@ -127,6 +140,30 @@ input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
       v.innerHTML='<strong>'+(chaosWins?'Chaos':'Divine')+' pays more:</strong> +'+fmt(diff,1)+' chaos ('+fmt(pct,1)+'%). '+
         '<span class="m">Tie point: '+fmt(divEach,3)+'c each, or '+fmt(ratio/cp,1)+' per divine.</span>';
     });
+
+    // azurite yield comparison
+    var mEl=$('merch'), rows=[], bad=!(ratio>0);
+    TYPES.forEach(function(t){
+      var cost=COST[t.id], cp=parseFloat($(t.id+'c').value), pd=parseFloat($(t.id+'d').value);
+      if(!(cost>0&&cp>0&&pd>0)){bad=true;return;}
+      var viaDiv=ratio/pd;
+      rows.push({name:t.name,cost:cost,chaosPct:cp/cost*100,divPct:viaDiv/cost*100,divOfDivPct:(1/pd)/cost*100,best:Math.max(cp,viaDiv)/cost*100,route:cp>=viaDiv?'chaos':'divine'});
+    });
+    if(bad||!rows.length){
+      mEl.innerHTML='<div style="color:var(--muted)">Fill in every cost and price with a number above zero.</div>';
+    } else {
+      var ranked=rows.slice().sort(function(a,b){return b.best-a.best});
+      var h='<div class="mrow head"><div>Type</div><div>Chaos route</div><div>Divine route</div><div>Best per 1,000 azurite</div></div>';
+      ranked.forEach(function(r,i){
+        h+='<div class="mrow'+(i===0?' best':'')+'"><div>'+r.name+(i===0?' <span class="badge">Best</span>':'')+'<div style="color:var(--muted);font-size:.82rem">'+fmt(r.cost,0)+' azurite</div></div>'+
+          '<div><span class="k">Chaos route</span>'+fmt(r.chaosPct,2)+'% of a chaos</div>'+
+          '<div><span class="k">Divine route</span>'+fmt(r.divPct,2)+'% of a chaos<div style="color:var(--muted);font-size:.82rem">'+fmt(r.divOfDivPct,3)+'% of a divine</div></div>'+
+          '<div><span class="k">Best per 1,000 azurite</span>'+fmt(r.best*10,1)+' chaos</div></div>';
+      });
+      var top=ranked[0];
+      h+='<p style="margin:12px 0 0;font-size:.93rem"><strong>'+top.name+' via '+top.route+' returns the most per azurite:</strong> '+fmt(top.best,2)+'% of a chaos for each azurite spent.</p>';
+      mEl.innerHTML=h;
+    }
 
     var tot=$('total');
     if(valid<TYPES.length){ tot.innerHTML='<p>Fix the highlighted fields to see the combined total.</p>'; return; }
